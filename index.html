@@ -1,0 +1,193 @@
+import React, { useState, useEffect } from 'react';
+
+// The main App component for the time zone web app.
+const App = () => {
+  // State to manage the list of team members and their time zones.
+  const [teamMembers, setTeamMembers] = useState([
+    { location: 'Poland', timezone: 'Europe/Warsaw' },
+    { location: 'Lithuania', timezone: 'Europe/Vilnius' },
+    { location: 'UK', timezone: 'Europe/London' },
+    { location: 'Tennessee', timezone: 'America/Chicago' },
+    { location: 'Las Vegas', timezone: 'America/Los_Angeles' },
+    { location: 'Portugal', timezone: 'Europe/Lisbon' },
+    { location: 'Singapore', timezone: 'Asia/Singapore' },
+    { location: 'New York', timezone: 'America/New_York' },
+    { location: 'Hong Kong', timezone: 'Asia/Hong_Kong' },
+    { location: 'Sydney, Australia', timezone: 'Australia/Sydney' },
+    { location: 'Dubai', timezone: 'Asia/Dubai' },
+  ]);
+
+  // State to hold the current time and day progress for each location.
+  const [times, setTimes] = useState({});
+  // State for the new location and timezone input fields.
+  const [newLocation, setNewLocation] = useState('');
+  const [newTimezone, setNewTimezone] = useState('');
+
+  /**
+   * Gets the local time for a given timezone and extracts numeric values.
+   * @param {string} timezone The IANA timezone string.
+   * @returns {object} An object containing formatted time, numeric hour, and numeric minute.
+   */
+  const getLocalTime = (timezone) => {
+    const now = new Date();
+    // Use Intl.DateTimeFormat with a more explicit format to ensure predictable output.
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+    const formattedTime = formatter.format(now);
+    
+    const numericFormatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      hour: 'numeric',
+      minute: 'numeric',
+      hour12: false,
+    });
+    const parts = numericFormatter.formatToParts(now);
+    const hour = parseInt(parts.find(p => p.type === 'hour').value, 10);
+    const minute = parseInt(parts.find(p => p.type === 'minute').value, 10);
+    
+    return {
+      formattedTime,
+      hour,
+      minute,
+    };
+  };
+
+  /**
+   * Calculates the position of the current time marker on a 24-hour timeline.
+   * @param {number} hour The current hour (0-23).
+   * @param {number} minute The current minute (0-59).
+   * @returns {number} The percentage position on the timeline (0-100).
+   */
+  const getTimelinePosition = (hour, minute) => {
+    // Convert current time to a fraction of a 24-hour day.
+    return ((hour * 60 + minute) / (24 * 60)) * 100;
+  };
+
+  /**
+   * Determines if the time is within standard working hours (8 AM - 6 PM).
+   * @param {number} hour The current hour.
+   * @returns {boolean} True if within working hours.
+   */
+  const isWorkingHours = (hour) => hour >= 8 && hour < 18;
+
+  // Set up an interval to update the times every second.
+  // The dependency array now includes `teamMembers` to re-run the effect when
+  // a new member is added.
+  useEffect(() => {
+    const updateTimes = () => {
+      const newTimes = {};
+      teamMembers.forEach(member => {
+        const { formattedTime, hour, minute } = getLocalTime(member.timezone);
+        newTimes[member.location] = {
+          time: formattedTime,
+          isWorking: isWorkingHours(hour),
+          timelinePosition: getTimelinePosition(hour, minute),
+        };
+      });
+      setTimes(newTimes);
+    };
+
+    updateTimes();
+    const interval = setInterval(updateTimes, 1000);
+
+    return () => clearInterval(interval);
+  }, [teamMembers]);
+
+  // Sort team members to show those in working hours first.
+  const sortedMembers = [...teamMembers].sort((a, b) => {
+    const aIsWorking = times[a.location]?.isWorking || false;
+    const bIsWorking = times[b.location]?.isWorking || false;
+    return (bIsWorking - aIsWorking); // Sorts true (1) before false (0)
+  });
+
+  // Handler for adding a new team member.
+  const handleAddMember = () => {
+    if (newLocation && newTimezone) {
+      setTeamMembers([...teamMembers, { location: newLocation, timezone: newTimezone }]);
+      setNewLocation('');
+      setNewTimezone('');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-950 text-gray-100 font-sans p-4 flex flex-col items-center justify-center">
+      <div className="w-full max-w-4xl p-12 bg-gray-900 rounded-3xl shadow-2xl border border-gray-700">
+        <h1 className="text-5xl sm:text-6xl font-extrabold text-center mb-6 text-white">
+          Team Time Zones
+        </h1>
+        <p className="text-center text-xl mb-12 text-gray-400">
+          A visual timeline of our global team's working hours.
+        </p>
+
+        {/* Input form for adding new members */}
+        <div className="mb-10 flex flex-col sm:flex-row items-center gap-4">
+          <input
+            type="text"
+            placeholder="Location (e.g., Tokyo)"
+            value={newLocation}
+            onChange={(e) => setNewLocation(e.target.value)}
+            className="w-full sm:w-1/3 px-4 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          <input
+            type="text"
+            placeholder="Timezone (e.g., Asia/Tokyo)"
+            value={newTimezone}
+            onChange={(e) => setNewTimezone(e.target.value)}
+            className="w-full sm:w-1/3 px-4 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          <button
+            onClick={handleAddMember}
+            className="w-full sm:w-auto px-6 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 transition-colors duration-200"
+          >
+            Add Team Member
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-10">
+          {sortedMembers.map(member => (
+            <div key={member.location} className="flex flex-col sm:flex-row items-center gap-4">
+              {/* Profile and location info */}
+              <div className="flex flex-col items-center sm:items-start w-full sm:w-1/4">
+                <div className={`w-14 h-14 rounded-full flex items-center justify-center text-3xl mb-2 sm:mb-0 transform transition-transform duration-500 hover:scale-110 ${times[member.location]?.isWorking ? 'bg-green-600 text-white shadow-xl' : 'bg-red-600 text-white shadow-xl'}`}>
+                  {times[member.location]?.isWorking ? '☀️' : '🌙'}
+                </div>
+                <h2 className="text-lg font-semibold text-center sm:text-left text-white">{member.location}</h2>
+                <p className="text-sm text-gray-400">{times[member.location]?.time || '--:--:--'}</p>
+              </div>
+
+              {/* Timeline bar with gradient */}
+              <div className="relative w-full sm:w-3/4 h-8 rounded-full overflow-hidden shadow-inner flex items-center justify-between"
+                   style={{ background: 'linear-gradient(90deg, #dc2626 0%, #dc2626 33.33%, #16a34a 33.33%, #16a34a 75%, #dc2626 75%, #dc2626 100%)' }}>
+                
+                {/* Timeline markers integrated on the line with better centering */}
+                <div className="absolute inset-0 flex items-center justify-between px-2 text-sm text-white font-bold">
+                  <div className="absolute left-[33.33%] -translate-x-1/2">8am</div>
+                  <div className="absolute left-[50%] -translate-x-1/2">12pm</div>
+                  <div className="absolute left-[75%] -translate-x-1/2">5pm</div>
+                  <div className="absolute left-[83.33%] -translate-x-1/2">8pm</div>
+                </div>
+
+                {/* Current time indicator emoji */}
+                <span
+                  className="absolute top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-xl transform -translate-x-1/2 transition-all duration-500 z-20"
+                  style={{
+                    left: `${times[member.location]?.timelinePosition || 0}%`,
+                  }}
+                >
+                  😊
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default App;
